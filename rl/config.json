@@ -1,0 +1,59 @@
+{
+  "_comment": "Single source of truth for the RL framework. The reward server (TS) reads `reward` + `server`; the trainer (Python) reads `model`, `training`, `dataset`, `server`. Edit `reward` to tune the scoring function (see rl/reward_server/scoring.ts).",
+
+  "model": {
+    "id": "HuggingFaceTB/SmolLM2-1.7B",
+    "max_prompt_tokens": 512,
+    "max_completion_tokens": 256
+  },
+
+  "dataset": {
+    "path": "rl/data/conclusions.jsonl"
+  },
+
+  "training": {
+    "algorithm": "grpo",
+    "output_dir": "rl/outputs",
+    "learning_rate": 1e-5,
+    "num_generations": 8,
+    "per_device_train_batch_size": 8,
+    "gradient_accumulation_steps": 4,
+    "num_train_epochs": 200,
+    "max_steps": -1,
+    "_duration_note": "20 prompts give ~5 optimizer steps/epoch, so 200 epochs is ~1000 steps — hours on a single GPU. To pin the wall-clock exactly regardless of dataset size, set max_steps > 0 (it overrides num_train_epochs).",
+    "temperature": 0.9,
+    "top_p": 0.95,
+    "beta": 0.04,
+    "seed": 0,
+    "use_peft": false,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "full_finetune": {
+      "_comment": "Applied ONLY when use_peft is false — tunes every weight instead of a LoRA adapter. These override the values above so a LoRA run and a full-FT run can share one config. Full FT wants a gentler LR (the 1e-5 above is a LoRA scale) and usually gradient checkpointing to fit; expect ~30GB+ VRAM for a 1.7B model in bf16 + AdamW. null learning_rate keeps the top-level one.",
+      "learning_rate": 1e-6,
+      "gradient_checkpointing": true
+    },
+    "bf16": true,
+    "logging_steps": 1,
+    "save_steps": 50
+  },
+
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8750,
+    "url": "http://127.0.0.1:8750/score"
+  },
+
+  "reward": {
+    "_comment": "PLACEHOLDER scoring — the two signals the user named, to be refined later. All rewards are computed authoritatively in scoring.ts; these are its weights.",
+    "unparsable_penalty": -1.0,
+    "no_premises_penalty": -1.0,
+    "invalid_penalty": -0.5,
+    "valid_base": 1.0,
+    "starting_statement_weight": 0.25,
+    "final_clause_weight": 0.15,
+    "starting_statement_cap": 8,
+    "final_clause_floor": 1
+  }
+}

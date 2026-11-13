@@ -1,0 +1,9 @@
+# RL framework for SmolLM2 with resolution-graph rewards.
+# Pin minor versions when you settle on a known-good combo; these are floors.
+torch>=2.3
+transformers>=4.49
+trl==1.17.1
+peft>=0.14
+datasets>=2.20
+accelerate>=0.34
+requests>=2.31

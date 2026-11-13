@@ -16,3 +16,11 @@ prisma/dev.db-journal
 *.db-journal
 
 .DS_Store
+
+# python
+rl/.venv
+__pycache__/
+*.pyc
+
+# rl training outputs
+rl/outputs/

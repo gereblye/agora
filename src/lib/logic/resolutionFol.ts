@@ -7,11 +7,15 @@
 // is only semi-decidable, so the search runs under hard bounds and reports
 // "unknown" on exhaustion rather than a false verdict.
 //
-// Syntax: quantifiers `all x` / `exists x`; predicates `Man(x)`, `Loves(x, y)`;
+// Syntax: quantifiers `all x` / `exists x` (also written ∀x / ∃x, with several
+// comma-separated variables, e.g. `all x, y`); predicates `Man(x)`, `Loves(x, y)`;
 // terms are variables (quantifier-bound identifiers), constants, or f(...).
-// Connectives ~ & | -> <-> as in the propositional module.
+// Connectives ~ & | -> <-> (or the glyphs ¬ ∧ ∨ → ↔) as in the propositional
+// module. Conventional glyphs are folded to this ASCII form by notation.ts before
+// tokenizing, so the grammar below only ever sees the keyword/ASCII tokens.
 
 import type { ProofNode } from "./resolution";
+import { normalizeNotation } from "./notation";
 
 // ---------- Terms & literals ----------
 export type Term = { kind: "var"; name: string } | { kind: "fun"; name: string; args: Term[] };
@@ -35,7 +39,7 @@ class FolParser {
   private toks: string[];
   private scope: string[] = []; // bound variable names in scope
   constructor(src: string) {
-    this.toks = src.match(/->|<->|[&|~(),]|[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
+    this.toks = normalizeNotation(src).match(/->|<->|[&|~(),]|[A-Za-z_][A-Za-z0-9_]*/g) ?? [];
   }
   private peek() {
     return this.toks[this.i];
@@ -91,12 +95,27 @@ class FolParser {
     }
     if (tok === "all" || tok === "exists") {
       this.next();
-      const v = this.next();
-      if (!v || !/^[A-Za-z_]/.test(v)) throw new Error("expected variable after quantifier");
-      this.scope.push(v);
-      const f = this.unary();
-      this.scope.pop();
-      return { t: tok === "all" ? "all" : "exists", v, f };
+      const kind = tok === "all" ? "all" : "exists";
+      // One or more variables, optionally comma-separated: `all x`, `all x, y`,
+      // `∀x,y`. (Glyphs are already folded to the keyword by notation.ts.)
+      const vars: string[] = [];
+      for (;;) {
+        const v = this.next();
+        if (!v || !/^[A-Za-z_]/.test(v)) throw new Error("expected variable after quantifier");
+        vars.push(v);
+        if (this.peek() === ",") {
+          this.next();
+          continue;
+        }
+        break;
+      }
+      for (const v of vars) this.scope.push(v);
+      const body = this.unary();
+      for (let k = 0; k < vars.length; k++) this.scope.pop();
+      // `all x, y. B` nests right-to-left into `all x (all y. B)`.
+      let f: Formula = body;
+      for (let k = vars.length - 1; k >= 0; k--) f = { t: kind, v: vars[k], f };
+      return f;
     }
     if (tok === "(") {
       this.next();

@@ -15,20 +15,84 @@ import {
   type Formula as FolFormula,
   type Term as FolTerm,
 } from "./resolutionFol";
+import { isFirstOrder } from "./notation";
 
-export { parseFormula, parseFol };
+export { parseFormula, parseFol, isFirstOrder };
 export type { FolFormula, FolTerm, ProofNode };
-
-// A formula is first-order if it uses quantifiers or predicate application (an
-// identifier immediately followed by "(" — propositional grouping never is).
-// Mirrors the detector in argumentProof.ts.
-export function isFirstOrder(src: string): boolean {
-  return /\b(all|exists)\b/.test(src) || /[A-Za-z_]\w*\(/.test(src);
-}
 
 // Formalization level a formula sits at: 1 = propositional, 2 = predicate.
 export function detectLevel(src: string): 1 | 2 {
   return isFirstOrder(src) ? 2 : 1;
+}
+
+// The logical vocabulary a formula draws on: its predicate signatures (name +
+// arity) and its individual constants. Used by the predicate-set recommender to
+// turn a heuristically-formalized conclusion back into a reusable vocabulary,
+// and generally to read the symbols out of any parsed formula without the caller
+// touching either engine's AST.
+export type FormulaSymbols = {
+  predicates: { name: string; arity: number }[];
+  constants: string[];
+};
+
+// Collect a formula's predicate signatures and constants. Propositional atoms
+// count as 0-arity predicates; a first-order 0-arg term is a constant, a term
+// with args is a function whose arguments are walked through. Parse failure
+// yields empty sets (the caller treats "no symbols" as "nothing to recommend").
+export function extractSymbols(src: string): FormulaSymbols {
+  const f = src.trim();
+  const preds = new Map<string, number>(); // name -> arity (first seen wins)
+  const constants = new Set<string>();
+  if (!f) return { predicates: [], constants: [] };
+
+  try {
+    if (isFirstOrder(f)) {
+      const walkTerm = (t: FolTerm) => {
+        if (t.kind === "fun") {
+          if (t.args.length === 0) constants.add(t.name);
+          else t.args.forEach(walkTerm);
+        }
+      };
+      const walk = (node: FolFormula) => {
+        switch (node.t) {
+          case "pred":
+            if (!preds.has(node.pred)) preds.set(node.pred, node.args.length);
+            node.args.forEach(walkTerm);
+            return;
+          case "not":
+            return walk(node.f);
+          case "all":
+          case "exists":
+            return walk(node.f);
+          default:
+            walk(node.l);
+            walk(node.r);
+        }
+      };
+      walk(parseFol(f));
+    } else {
+      const walk = (node: ReturnType<typeof parseFormula>) => {
+        switch (node.t) {
+          case "atom":
+            if (!preds.has(node.name)) preds.set(node.name, 0);
+            return;
+          case "not":
+            return walk(node.f);
+          default:
+            walk(node.l);
+            walk(node.r);
+        }
+      };
+      walk(parseFormula(f));
+    }
+  } catch {
+    return { predicates: [], constants: [] };
+  }
+
+  return {
+    predicates: [...preds].map(([name, arity]) => ({ name, arity })),
+    constants: [...constants],
+  };
 }
 
 export type EntailResult =

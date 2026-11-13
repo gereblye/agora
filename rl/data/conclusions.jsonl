@@ -1,0 +1,20 @@
+{"id": "socrates", "conclusion_nl": "Socrates is mortal.", "conclusion_formula": "Mortal(socrates)", "level": 2}
+{"id": "ground-wet", "conclusion_nl": "The ground is wet.", "conclusion_formula": "wet", "level": 1}
+{"id": "streets-flood", "conclusion_nl": "The streets are flooded.", "conclusion_formula": "flooded", "level": 1}
+{"id": "dogs-loyal", "conclusion_nl": "Fido is loyal.", "conclusion_formula": "Loyal(fido)", "level": 2}
+{"id": "plato-mortal", "conclusion_nl": "Plato is mortal.", "conclusion_formula": "Mortal(plato)", "level": 2}
+{"id": "exam-pass", "conclusion_nl": "She will pass the exam.", "conclusion_formula": "pass", "level": 1}
+{"id": "whale-mammal", "conclusion_nl": "A whale is warm-blooded.", "conclusion_formula": "WarmBlooded(whale)", "level": 2}
+{"id": "fire-smoke", "conclusion_nl": "There is smoke.", "conclusion_formula": "smoke", "level": 1}
+{"id": "battery-dead", "conclusion_nl": "The car will not start.", "conclusion_formula": "~starts", "level": 1}
+{"id": "socrates-philosopher", "conclusion_nl": "Socrates thinks.", "conclusion_formula": "Thinks(socrates)", "level": 2}
+{"id": "triangle-angles", "conclusion_nl": "This shape's angles sum to 180 degrees.", "conclusion_formula": "anglesum180", "level": 1}
+{"id": "ravens-black", "conclusion_nl": "This raven is black.", "conclusion_formula": "Black(raven1)", "level": 2}
+{"id": "metal-conducts", "conclusion_nl": "Copper conducts electricity.", "conclusion_formula": "Conducts(copper)", "level": 2}
+{"id": "rain-cancel", "conclusion_nl": "The match is cancelled.", "conclusion_formula": "cancelled", "level": 1}
+{"id": "human-errs", "conclusion_nl": "Alice can make mistakes.", "conclusion_formula": "Errs(alice)", "level": 2}
+{"id": "light-on", "conclusion_nl": "The light is on.", "conclusion_formula": "lighton", "level": 1}
+{"id": "plant-grows", "conclusion_nl": "The plant will grow.", "conclusion_formula": "grows", "level": 1}
+{"id": "bird-flies", "conclusion_nl": "Tweety can fly.", "conclusion_formula": "Flies(tweety)", "level": 2}
+{"id": "ice-melts", "conclusion_nl": "The ice melts.", "conclusion_formula": "melts", "level": 1}
+{"id": "student-graduates", "conclusion_nl": "Bob graduates.", "conclusion_formula": "Graduates(bob)", "level": 2}

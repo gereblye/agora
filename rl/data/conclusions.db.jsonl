@@ -1,0 +1,6 @@
+{"id":"cmw5iipb1000clwh7uy2oin7d","conclusion_nl":"All men are mortal.","conclusion_formula":"all x (Man(x) -> Mortal(x))","level":2}
+{"id":"cmw5iipb2000elwh75fpyg0a3","conclusion_nl":"Socrates is a man.","conclusion_formula":"Man(socrates)","level":2}
+{"id":"cmw5iipb3000glwh76l0oagcn","conclusion_nl":"Socrates is mortal.","conclusion_formula":"Mortal(socrates)","level":2}
+{"id":"cmw5iipb5000klwh7glaqzpdl","conclusion_nl":"It rained last night.","conclusion_formula":"rain","level":1}
+{"id":"cmw5iipb6000mlwh7sg89qw4u","conclusion_nl":"If it rained last night, the ground is wet.","conclusion_formula":"rain -> wet","level":1}
+{"id":"cmw5iipb7000olwh7d8l4dne7","conclusion_nl":"The ground is wet.","conclusion_formula":"wet","level":1}
