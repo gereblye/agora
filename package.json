@@ -13,6 +13,7 @@
     "db:reset": "prisma db push --force-reset && prisma db seed",
     "db:studio": "prisma studio",
     "test:logic": "tsx src/lib/logic/reverse.test.ts",
+    "test:abduction": "tsx src/lib/logic/abduction.test.ts",
     "test:predicates": "tsx src/lib/logic/predicates.test.ts",
     "test:notation": "tsx src/lib/logic/notation.test.ts",
     "test:argument": "tsx src/lib/logic/argument.test.ts",

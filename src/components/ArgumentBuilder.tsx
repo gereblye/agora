@@ -9,7 +9,7 @@ import {
   recommendPredicates,
   suggestFormalization,
   type StatementSuggestion,
-  type RecommendationSet,
+  type PremiseAdvice,
   type PredicateSet,
 } from "@/lib/recommend";
 import { DUPLICATE_STRONG } from "@/lib/similarity";
@@ -56,7 +56,7 @@ export function ArgumentBuilder({
   const [showFormalize, setShowFormalize] = useState(
     () => Boolean(initialConclusion?.formalization)
   );
-  const [recSets, setRecSets] = useState<RecommendationSet[]>([]);
+  const [advice, setAdvice] = useState<PremiseAdvice>({ status: "empty", sets: [] });
   const [recLoading, setRecLoading] = useState(false);
 
   // Predicate-set recommender: SmolLM2 (or an offline heuristic) proposes a
@@ -100,19 +100,33 @@ export function ArgumentBuilder({
     }
   };
 
-  // Debounced fetch of premise suggestions as the formalization is edited.
+  // The formalized premises the author has written so far — the logical context
+  // the recommender fills gaps against. Joined into a stable key so the effect
+  // re-runs when a formalization changes but not on every unrelated render.
+  const premiseFormsKey = premises
+    .map((p) => p.formalization.trim())
+    .filter(Boolean)
+    .join("||");
+
+  // Debounced fetch of premise suggestions as the conclusion formalization — or
+  // any premise formalization — is edited. With premises present this returns
+  // the *missing* clauses (or "already valid"); with none, blank-slate premises.
   useEffect(() => {
     const f = conclusionFormalization.trim();
     if (!f) {
-      setRecSets([]);
+      setAdvice({ status: "empty", sets: [] });
       return;
     }
     const controller = new AbortController();
     setRecLoading(true);
+    const premiseForms = premiseFormsKey ? premiseFormsKey.split("||") : [];
     const t = setTimeout(async () => {
       try {
-        const sets = await recommendPremises(f, conclusion.text, { signal: controller.signal });
-        setRecSets(sets);
+        const next = await recommendPremises(f, conclusion.text, {
+          signal: controller.signal,
+          premises: premiseForms,
+        });
+        setAdvice(next);
       } catch {
         /* aborted or failed — leave prior suggestions */
       } finally {
@@ -123,7 +137,7 @@ export function ArgumentBuilder({
       controller.abort();
       clearTimeout(t);
     };
-  }, [conclusionFormalization, conclusion.text]);
+  }, [conclusionFormalization, conclusion.text, premiseFormsKey]);
 
   // Debounced fetch of the recommended predicate set from the conclusion's text,
   // while the formula editor is open (there's nowhere to insert into otherwise).
@@ -188,15 +202,22 @@ export function ArgumentBuilder({
 
   // Adopt a recommended set's premises (already resolved in the suggestion card:
   // placeholders named, formulas substituted, reuse applied) into the builder.
-  const useFilled = (prems: FilledPremise[]) =>
-    setPremises(
-      prems.map((p) => ({
-        key: `f${fieldSeq++}`,
-        text: p.text,
-        formalization: p.formalization,
-        linkedId: p.linkedId,
-      }))
-    );
+  // "replace" swaps the whole premise list (a fresh sub-argument); "append" adds
+  // the clauses to what's there (gap-filling a partial argument), dropping any
+  // leftover blank rows so no empty placeholders linger.
+  const useFilled = (prems: FilledPremise[], mode: "replace" | "append" = "replace") => {
+    const added = prems.map((p) => ({
+      key: `f${fieldSeq++}`,
+      text: p.text,
+      formalization: p.formalization,
+      linkedId: p.linkedId,
+    }));
+    setPremises((prev) => {
+      if (mode === "replace") return added;
+      const kept = prev.filter((p) => p.text.trim() || p.formalization.trim());
+      return kept.length ? [...kept, ...added] : added;
+    });
+  };
 
   return (
     <form action={createArgument} className="space-y-6">
@@ -275,9 +296,10 @@ export function ArgumentBuilder({
         <input type="hidden" name="conclusionFormalization" value={conclusionFormalization} />
 
         <PremiseSuggestions
-          sets={recSets}
+          advice={advice}
           loading={recLoading}
           formula={conclusionFormalization}
+          hasPremises={premiseFormsKey.length > 0}
           onUse={useFilled}
         />
       </section>
