@@ -24,6 +24,8 @@ model User {
   citations        Citation[]
   votes            Vote[]
   empiricalReports EmpiricalReport[]
+  threads          Thread[]
+  posts            Post[]
 }
 
 model Topic {
@@ -69,6 +71,7 @@ model Statement {
   citations        Citation[]
   votes            Vote[]
   empiricalReports EmpiricalReport[]
+  threads          Thread[]
 }
 
 model Argument {
@@ -166,4 +169,33 @@ model EmpiricalReport {
 
   statement Statement @relation(fields: [statementId], references: [id], onDelete: Cascade)
   author    User?     @relation(fields: [authorId], references: [id])
+}
+
+// --- Discussion board (docs/PLAN.md §2.5) ---
+// Each statement has a message board of threads for classical debate, semantic
+// clarification, or free-flowing discussion. Unlike arguments (which are
+// formal, structured, and scored), threads are informal prose. The opening post
+// is the Thread's first Post (position 0); later Posts are replies.
+
+model Thread {
+  id          String   @id @default(cuid())
+  statementId String
+  statement   Statement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  title       String
+  category    String   @default("debate") // debate | semantics | freeform (see constants.ts)
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+
+  posts Post[]
+}
+
+model Post {
+  id        String   @id @default(cuid())
+  threadId  String
+  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  body      String
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
 }

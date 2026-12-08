@@ -31,3 +31,31 @@ export const STATEMENT_LEVELS: Record<number, string> = {
   1: "Propositional",
   2: "Predicate",
 };
+
+// Discussion-board thread categories. Each statement's message board hosts
+// classical debate, semantic clarification, and free-flowing discussion.
+export const THREAD_CATEGORIES = [
+  {
+    id: "debate",
+    label: "Classical debate",
+    blurb: "Argue for or against the claim in prose.",
+  },
+  {
+    id: "semantics",
+    label: "Semantics",
+    blurb: "What exactly do the terms mean? Clarify the wording.",
+  },
+  {
+    id: "freeform",
+    label: "Free-flowing",
+    blurb: "Open-ended thoughts, tangents, and questions.",
+  },
+] as const;
+
+export type ThreadCategory = (typeof THREAD_CATEGORIES)[number]["id"];
+
+export const DEFAULT_THREAD_CATEGORY: ThreadCategory = "debate";
+
+export function threadCategoryLabel(id: string): string {
+  return THREAD_CATEGORIES.find((c) => c.id === id)?.label ?? id;
+}

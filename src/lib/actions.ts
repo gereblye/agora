@@ -160,6 +160,53 @@ export async function addCitation(formData: FormData) {
   revalidatePath(`/statements/${statementId}`);
 }
 
+const THREAD_CATEGORY_IDS = new Set(["debate", "semantics", "freeform"]);
+
+// Start a new discussion thread on a statement's board. The opening message is
+// stored as the thread's first Post, so a thread is never empty.
+export async function createThread(formData: FormData) {
+  const user = await getCurrentUser();
+  const statementId = String(formData.get("statementId") ?? "");
+  const title = String(formData.get("title") ?? "").trim();
+  const body = String(formData.get("body") ?? "").trim();
+  const rawCategory = String(formData.get("category") ?? "debate");
+  const category = THREAD_CATEGORY_IDS.has(rawCategory) ? rawCategory : "debate";
+  if (!statementId) throw new Error("A statement is required");
+  if (!title) throw new Error("A thread title is required");
+  if (!body) throw new Error("An opening message is required");
+
+  const statement = await prisma.statement.findUnique({ where: { id: statementId } });
+  if (!statement) throw new Error("Statement not found");
+
+  const thread = await prisma.thread.create({
+    data: {
+      statementId,
+      title,
+      category,
+      createdById: user.id,
+      posts: { create: { body, authorId: user.id } },
+    },
+  });
+  revalidatePath(`/statements/${statementId}/discuss`);
+  revalidatePath(`/statements/${statementId}`);
+  redirect(`/statements/${statementId}/discuss/${thread.id}`);
+}
+
+// Reply to an existing thread.
+export async function addPost(formData: FormData) {
+  const user = await getCurrentUser();
+  const threadId = String(formData.get("threadId") ?? "");
+  const body = String(formData.get("body") ?? "").trim();
+  if (!threadId) throw new Error("A thread is required");
+  if (!body) throw new Error("A message is required");
+
+  const thread = await prisma.thread.findUnique({ where: { id: threadId } });
+  if (!thread) throw new Error("Thread not found");
+
+  await prisma.post.create({ data: { threadId, body, authorId: user.id } });
+  revalidatePath(`/statements/${thread.statementId}/discuss/${threadId}`);
+}
+
 export async function mergeStatementAction(formData: FormData) {
   const dupId = String(formData.get("dupId") ?? "");
   const canonicalId = String(formData.get("canonicalId") ?? "");

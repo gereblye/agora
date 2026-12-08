@@ -3,6 +3,8 @@ import { PrismaClient } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function wipe() {
+  await prisma.post.deleteMany();
+  await prisma.thread.deleteMany();
   await prisma.vote.deleteMany();
   await prisma.empiricalReport.deleteMany();
   await prisma.citation.deleteMany();
@@ -209,6 +211,69 @@ async function main() {
   await vote(regressive.id, 4, 3);
   await vote(socMortal.id, 5, 0);
   await vote(wet.id, 4, 0);
+
+  // --- Discussion threads ---
+  const u = (i: number) => voters[i % voters.length].id;
+  const thread = (
+    statementId: string,
+    title: string,
+    category: string,
+    createdById: string,
+    messages: { authorId: string; body: string }[]
+  ) =>
+    prisma.thread.create({
+      data: {
+        statementId,
+        title,
+        category,
+        createdById,
+        posts: { create: messages },
+      },
+    });
+
+  await thread(
+    carbonTax.id,
+    "Does 'lowers emissions' mean per-capita or absolute?",
+    "semantics",
+    u(0),
+    [
+      { authorId: u(0), body: "Before we debate whether this is true, we should pin down the claim. Absolute national emissions? Per-capita? Consumption-based? The evidence points different ways depending on which one we mean." },
+      { authorId: u(1), body: "Good point. I read it as absolute territorial emissions, which is what most ex-post studies measure." },
+      { authorId: u(2), body: "Then we should probably split off a separate statement for the consumption-based version — they can come apart under carbon leakage." },
+    ]
+  );
+
+  await thread(
+    carbonTax.id,
+    "Leakage undercuts the whole effect",
+    "debate",
+    u(3),
+    [
+      { authorId: u(3), body: "If production just relocates to jurisdictions without a tax, domestic emissions fall but global emissions don't. The headline claim is misleading without a border adjustment." },
+      { authorId: u(4), body: "Empirically leakage rates are smaller than the models feared — on the order of 5–20% for most schemes, not 100%. So the effect is real, just discounted." },
+    ]
+  );
+
+  await thread(
+    warming.id,
+    "Where does the uncertainty actually live?",
+    "freeform",
+    u(2),
+    [
+      { authorId: u(2), body: "I keep seeing people conflate uncertainty about *climate sensitivity* with uncertainty about *whether* warming is happening. These are very different sized error bars." },
+    ]
+  );
+
+  await thread(
+    allMen.id,
+    "Is this analytic or empirical?",
+    "semantics",
+    u(5),
+    [
+      { authorId: u(5), body: "Is 'mortal' part of the definition of 'man' here, or a contingent biological fact? The formalization treats it as a universal, but the epistemic status matters for how we'd defeat it." },
+      { authorId: u(0), body: "Classically it's read as empirical generalization — which is why the syllogism is deductively valid but its soundness rests on the premise." },
+    ]
+  );
 
   console.log("Seed complete.");
 }
