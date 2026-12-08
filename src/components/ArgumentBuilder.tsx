@@ -7,18 +7,14 @@ import {
   recommendStatements,
   recommendPremises,
   recommendPredicates,
-  recommendArgument,
   suggestFormalization,
   type StatementSuggestion,
   type RecommendationSet,
   type PredicateSet,
-  type NlArgument,
 } from "@/lib/recommend";
 import { DUPLICATE_STRONG } from "@/lib/similarity";
 import { PremiseSuggestions, type FilledPremise } from "@/components/PremiseSuggestions";
 import { PredicateSuggestions } from "@/components/PredicateSuggestions";
-import { ArgumentSuggestions } from "@/components/ArgumentSuggestions";
-import { montagueFormalize } from "@/lib/logic/montague";
 
 type Field = {
   key: string;
@@ -51,45 +47,6 @@ export function ArgumentBuilder({
       : newField()
   );
   const [premises, setPremises] = useState<Field[]>(() => [newField()]);
-
-  // Two ways to get premise suggestions for the conclusion:
-  //   "formal" — formalize the conclusion, then reverse-resolution derives
-  //              verified formal premise sets (the default).
-  //   "nl"     — natural language mode: SmolLM2 proposes the premises of a short
-  //              argument straight from the plain-English conclusion, no formula.
-  const [mode, setMode] = useState<"formal" | "nl">("formal");
-
-  // Natural language mode state: the SmolLM2-suggested argument for the
-  // conclusion, fetched on demand (one model call per click, not per keystroke).
-  const [nlArgument, setNlArgument] = useState<NlArgument | null>(null);
-  const [nlLoading, setNlLoading] = useState(false);
-  const [nlNote, setNlNote] = useState<string | null>(null);
-
-  const suggestArgument = async () => {
-    const text = conclusion.text.trim();
-    if (!text || nlLoading) return;
-    setNlLoading(true);
-    setNlNote(null);
-    try {
-      const arg = await recommendArgument(text);
-      setNlArgument(arg);
-      if (!arg) setNlNote("Couldn't suggest an argument — add premises yourself below.");
-    } catch {
-      setNlNote("Suggestion failed — add premises yourself below.");
-    } finally {
-      setNlLoading(false);
-    }
-  };
-
-  // Editing the conclusion invalidates a prior NL suggestion (it was for the old
-  // text); clear it so a stale argument never lingers under a changed claim.
-  const onConclusionChange = (next: Field) => {
-    if (next.text !== conclusion.text) {
-      setNlArgument(null);
-      setNlNote(null);
-    }
-    setConclusion(next);
-  };
 
   // Conclusion formalization drives the reverse-resolution premise recommender.
   // A conclusion arriving from an already-formalized statement seeds it.
@@ -241,80 +198,24 @@ export function ArgumentBuilder({
       }))
     );
 
-  // Natural language mode adopt: drop in the premises (each already carrying its
-  // Montague formalization where the parser could produce one) and, so the whole
-  // argument is proof-ready, formalize the conclusion the same way if it hasn't
-  // been formalized yet.
-  const useFilledNl = (prems: FilledPremise[]) => {
-    useFilled(prems);
-    if (!conclusionFormalization.trim()) {
-      const m = montagueFormalize(conclusion.text);
-      if (m) setConclusionFormalization(m.formula);
-    }
-  };
-
   return (
     <form action={createArgument} className="space-y-6">
       <section>
-        <div className="mb-1 flex items-center justify-between gap-2">
+        <div className="mb-1">
           <label className="block text-sm font-medium">Conclusion</label>
-          {/* Pick how premises get suggested: formal (reverse resolution over a
-              formula) or natural language (SmolLM2 straight from the sentence). */}
-          <div className="inline-flex rounded-md border border-line p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode("formal")}
-              className={`rounded px-2 py-0.5 font-medium ${
-                mode === "formal" ? "bg-accent text-white" : "text-muted hover:text-[var(--fg)]"
-              }`}
-            >
-              Formal logic
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("nl")}
-              className={`rounded px-2 py-0.5 font-medium ${
-                mode === "nl" ? "bg-accent text-white" : "text-muted hover:text-[var(--fg)]"
-              }`}
-            >
-              Natural language
-            </button>
-          </div>
         </div>
         <FieldEditor
           field={conclusion}
-          onChange={onConclusionChange}
+          onChange={setConclusion}
           placeholder="e.g. The ground is wet."
           nameId="conclusionId"
           nameText="conclusionText"
         />
 
-        {/* Natural language mode: SmolLM2 proposes the premises of a short
-            argument straight from the plain-English conclusion — no formula. */}
-        {mode === "nl" && (
-          <div className="mt-2">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={suggestArgument}
-                disabled={!hasConclusion || nlLoading}
-                className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs font-medium hover:border-accent disabled:opacity-40"
-              >
-                {nlLoading ? "Suggesting…" : "✨ Suggest an argument"}
-              </button>
-              {!hasConclusion && (
-                <span className="text-xs text-muted">Write the conclusion first.</span>
-              )}
-              {nlNote && <span className="text-xs text-muted">{nlNote}</span>}
-            </div>
-            <ArgumentSuggestions argument={nlArgument} loading={nlLoading} onUse={useFilledNl} />
-          </div>
-        )}
-
         {/* Formalize → drives the reverse-resolution premise recommender. The
             author can write a formula or have one suggested from the plain-
             English conclusion (docs/PLAN.md §9), then review/edit it. */}
-        {mode === "formal" && (showFormalize || conclusionFormalization ? (
+        {showFormalize || conclusionFormalization ? (
           <div className="mt-2">
             <div className="mb-1 flex items-center justify-between gap-2">
               <label className="block text-xs font-medium text-muted">
@@ -368,19 +269,17 @@ export function ArgumentBuilder({
             )}
             {suggestNote && <span className="text-xs text-muted">{suggestNote}</span>}
           </div>
-        ))}
+        )}
 
         {/* Carried for the server action (Phase C persists it on the statement). */}
         <input type="hidden" name="conclusionFormalization" value={conclusionFormalization} />
 
-        {mode === "formal" && (
-          <PremiseSuggestions
-            sets={recSets}
-            loading={recLoading}
-            formula={conclusionFormalization}
-            onUse={useFilled}
-          />
-        )}
+        <PremiseSuggestions
+          sets={recSets}
+          loading={recLoading}
+          formula={conclusionFormalization}
+          onUse={useFilled}
+        />
       </section>
 
       <section>
