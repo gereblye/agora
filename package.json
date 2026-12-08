@@ -17,6 +17,7 @@
     "test:notation": "tsx src/lib/logic/notation.test.ts",
     "test:argument": "tsx src/lib/logic/argument.test.ts",
     "test:montague": "tsx src/lib/logic/montague.test.ts",
+    "test:parsers": "tsx src/lib/argumentParsers.test.ts",
     "rl:reward": "tsx rl/reward_server/server.ts",
     "rl:reward:smoke": "tsx rl/reward_server/smoke.ts",
     "rl:export": "tsx rl/export_dataset.ts"
