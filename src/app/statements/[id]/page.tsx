@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { computeMetrics } from "@/lib/metrics";
 import { schemeLabel, STATEMENT_LEVELS } from "@/lib/constants";
 import { addCitation } from "@/lib/actions";
-import { CredenceBar, Meter, Pill, Card, SectionTitle } from "@/components/ui";
+import { CredenceBar, Meter, Pill, Card, SectionTitle, ScoreBar } from "@/components/ui";
 import { VoteButtons } from "@/components/VoteButtons";
 
 type ArgWithConclusion = {
@@ -233,12 +233,30 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             </div>
           </div>
 
-          <div className="mt-5 border-t border-line pt-4">
+          <div className="mt-5 space-y-4 border-t border-line pt-4">
             <VoteButtons
               statementId={statement.id}
               votesFor={metrics.votesFor}
               votesAgainst={metrics.votesAgainst}
             />
+            {metrics.wisdomOfCrowds.voters > 0 ? (
+              <div className="space-y-3">
+                <ScoreBar
+                  label="Wisdom of crowds"
+                  value={metrics.wisdomOfCrowds.score}
+                  sampleNote={`${metrics.votesFor} agree · ${metrics.votesAgainst} disagree · every vote counts equally`}
+                />
+                <ScoreBar
+                  label="Expert opinion"
+                  value={metrics.expertOpinion.score}
+                  badge="TBD"
+                  muted
+                  sampleNote="Weighted by voter expertise — weighting model to be determined, so this currently matches the crowd."
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-muted">No votes yet — be the first to weigh in.</p>
+            )}
           </div>
         </Card>
 

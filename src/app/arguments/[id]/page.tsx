@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { schemeLabel } from "@/lib/constants";
 import { runArgumentProof } from "@/lib/argumentProof";
+import { runAllParsers } from "@/lib/argumentParsers";
 import { Card, Pill, SectionTitle } from "@/components/ui";
 import { ResolutionDiagram } from "@/components/ResolutionDiagram";
+import { ParserResolutions } from "@/components/ParserResolutions";
 
 export default async function ArgumentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -19,6 +21,7 @@ export default async function ArgumentPage({ params }: { params: Promise<{ id: s
   if (!argument) notFound();
 
   const outcome = runArgumentProof(argument);
+  const parserRuns = runAllParsers(argument);
   const verdict = outcome.status === "proved" ? outcome.verdict : null;
   const logic = outcome.status === "proved" ? outcome.logic : null;
   // Bind narrowed consts so discriminated-union narrowing survives inside JSX closures.
@@ -182,6 +185,20 @@ export default async function ArgumentPage({ params }: { params: Promise<{ id: s
             )}
           </Card>
         )}
+      </section>
+
+      {/* Parser outputs & resolution — all three parsers, side by side */}
+      <section>
+        <SectionTitle>Parser outputs &amp; resolution</SectionTitle>
+        <p className="mb-4 text-sm text-muted">
+          Each parser reads the argument its own way and resolves independently: the{" "}
+          <strong className="text-ink">propositional</strong> and{" "}
+          <strong className="text-ink">first-order</strong> parsers read the stored formalizations,
+          while <strong className="text-ink">Montague</strong> derives a formula compositionally from
+          the natural-language text. A reading that lands outside a parser&apos;s grammar shows as a
+          parse failure rather than a verdict.
+        </p>
+        <ParserResolutions runs={parserRuns} />
       </section>
     </div>
   );

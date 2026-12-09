@@ -1,5 +1,6 @@
 import { proveArgument, type ProofNode } from "./logic/resolution";
 import { proveArgumentFol } from "./logic/resolutionFol";
+import { isFirstOrder } from "./logic/notation";
 
 // Runs the resolution engine for a stored argument, choosing the propositional
 // or first-order prover from the shape of the formalizations (§6.4, §9). Only
@@ -22,12 +23,6 @@ export type ArgProofOutcome =
   | { status: "not-deductive" }
   | { status: "not-formalized"; missing: number }
   | { status: "error"; message: string };
-
-// A formula is first-order if it uses quantifiers or predicate application
-// (an identifier immediately followed by "(" — propositional grouping never is).
-function isFirstOrder(src: string): boolean {
-  return /\b(all|exists)\b/.test(src) || /[A-Za-z_]\w*\(/.test(src);
-}
 
 export function runArgumentProof(arg: ProofInput): ArgProofOutcome {
   if (arg.inferenceType !== "deductive") return { status: "not-deductive" };

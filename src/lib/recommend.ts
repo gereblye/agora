@@ -20,6 +20,12 @@ export type { RecommendationSet };
 import type { FormalizationSuggestion } from "./logic/formalize";
 export type { FormalizationSuggestion };
 
+import type { PredicateSet } from "./logic/predicates";
+export type { PredicateSet };
+
+import type { NlArgument } from "./logic/argumentHeuristic";
+export type { NlArgument };
+
 export type RecommendOptions = {
   signal?: AbortSignal;
   exclude?: string; // statement id to omit from results
@@ -90,4 +96,53 @@ export async function suggestFormalization(
   if (!res.ok) return null;
   const data = await res.json();
   return (data.suggestion ?? null) as FormalizationSuggestion | null;
+}
+
+// Predicate-set recommender (docs/PLAN.md §9). Posts the conclusion's plain-
+// English text and gets back a suggested logical vocabulary — predicate
+// signatures + constants — to seed the formalization (from SmolLM2, or an offline
+// heuristic). Like suggestFormalization it goes through this seam rather than
+// hitting the route directly, keeping the model call and HF token server-side.
+// Returns null when no in-grammar symbols could be produced.
+export async function recommendPredicates(
+  text: string,
+  opts: { signal?: AbortSignal } = {}
+): Promise<PredicateSet | null> {
+  const t = text.trim();
+  if (!t) return null;
+
+  const res = await fetch("/api/predicates", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: t }),
+    signal: opts.signal,
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return (data.predicateSet ?? null) as PredicateSet | null;
+}
+
+// Natural-language argument recommender (docs/PLAN.md §9). The "natural language
+// mode" of the builder: posts the conclusion's plain-English text and gets back
+// the premises of a short, deductively valid argument for it — in plain English,
+// with no formalization required (from SmolLM2, or an offline heuristic scaffold).
+// Like the other recommenders it goes through this seam rather than hitting the
+// route directly, keeping the model call and HF token server-side. Returns null
+// when no premises could be produced.
+export async function recommendArgument(
+  text: string,
+  opts: { signal?: AbortSignal } = {}
+): Promise<NlArgument | null> {
+  const t = text.trim();
+  if (!t) return null;
+
+  const res = await fetch("/api/argument", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: t }),
+    signal: opts.signal,
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return (data.argument ?? null) as NlArgument | null;
 }

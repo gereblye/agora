@@ -35,7 +35,10 @@ Other scripts: `npm run db:seed`, `npm run db:studio`, `npm run build`.
   - **propositional** (Level 1) refutation — CNF → resolve → □ — with a React Flow diagram and step
     list, and a **countermodel** for invalid arguments;
   - **first-order** (Level 2) refutation — unification (MGU + occurs-check) and Skolemization — so
-    predicate arguments like the Socrates syllogism get a real proof graph; invalid arguments report
+    predicate arguments like the Socrates syllogism get a real proof graph. Formalizations may be
+    written with keyword quantifiers (`all x`, `exists x`) or the conventional glyphs (`∀x`, `∃x`,
+    including multi-variable binders like `∀x, y`), and the connective glyphs `¬ ∧ ∨ → ↔`
+    (`src/lib/logic/notation.ts` folds these to the ASCII mini-syntax). Invalid arguments report
     "invalid" (search saturated) or "inconclusive" (hit the resource bound), since FOL validity is
     only semi-decidable;
   - graceful states for defeasible or not-yet-formalized arguments.
@@ -55,6 +58,7 @@ Other scripts: `npm run db:seed`, `npm run db:studio`, `npm run build`.
 |---|---|
 | `src/lib/logic/resolution.ts` | Propositional CNF + resolution prover, emits the proof object |
 | `src/lib/logic/resolutionFol.ts` | First-order resolution: unification, Skolemization, CNF |
+| `src/lib/logic/notation.ts` | Folds ∀/∃ and glyph connectives to the ASCII mini-syntax; FOL detector |
 | `src/lib/metrics.ts` | Explainable credence / controversy / groundedness |
 | `src/lib/argumentProof.ts` | Runs the prover for a stored argument |
 | `src/lib/similarity.ts` | Dependency-free near-duplicate detection (cosine + trigram) |

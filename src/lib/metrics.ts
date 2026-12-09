@@ -22,12 +22,56 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 export type Signal = { kind: string; score: number; weight: number; note: string };
 
+// A statement's level of support read off its votes. The same raw ballots are
+// read two ways (docs/PLAN.md §3.4 "argument from popular opinion"):
+//  - "wisdom of crowds" weighs every voter equally (one person, one vote), and
+//  - "expert opinion" weighs each voter by their domain expertise.
+export type VoteScore = {
+  score: number; // 0..1 share in favor (weighted); NEUTRAL when nobody voted
+  forWeight: number; // total weight of agreeing voters
+  againstWeight: number; // total weight of disagreeing voters
+  voters: number; // raw number of voters (sample size, weighting aside)
+};
+
+// TODO(expertise): the expert-weighting model is not yet decided. Candidates:
+// per-topic credentials, a verified-expertise flag, or tiers derived from the
+// (currently unused) User.reputation field. Until it lands, every voter weighs
+// the same, so "expert opinion" deliberately mirrors "wisdom of crowds" — the
+// machinery is in place and only this one function changes when it's settled.
+export function expertWeight(_user: { reputation: number }): number {
+  return 1;
+}
+
+// Fold a set of ±1 ballots into a single weighted share-in-favor.
+export function tallyVotes(
+  votes: { value: number; user: { reputation: number } }[],
+  weightOf: (user: { reputation: number }) => number
+): VoteScore {
+  let forWeight = 0;
+  let againstWeight = 0;
+  for (const v of votes) {
+    const w = Math.max(0, weightOf(v.user));
+    if (v.value > 0) forWeight += w;
+    else if (v.value < 0) againstWeight += w;
+  }
+  const total = forWeight + againstWeight;
+  return {
+    score: total > 0 ? forWeight / total : NEUTRAL,
+    forWeight,
+    againstWeight,
+    voters: votes.length,
+  };
+}
+
 export type StatementMetrics = {
   credence: number;
   controversy: number;
   grounded: boolean;
   votesFor: number;
   votesAgainst: number;
+  // Two readings of the same ballots (see VoteScore).
+  wisdomOfCrowds: VoteScore;
+  expertOpinion: VoteScore;
   citationSupport: number;
   citationRefute: number;
   supportingArguments: number;
@@ -60,7 +104,7 @@ async function gather(
   const statement = await prisma.statement.findUnique({
     where: { id: statementId },
     include: {
-      votes: true,
+      votes: { include: { user: true } },
       citations: true,
       empiricalReports: true,
       negationOf: true,
@@ -76,16 +120,20 @@ async function gather(
 
   const signals: Signal[] = [];
 
-  // 1. User voting → argument from popular opinion.
+  // 1. User voting → argument from popular opinion. The same ballots are read
+  // two ways: "wisdom of crowds" (equal weight) and "expert opinion" (expertise
+  // weighted). Credence uses the egalitarian reading for now; the expert reading
+  // is surfaced alongside it (its weighting model is still TODO — see expertWeight).
   const votesFor = statement.votes.filter((v) => v.value > 0).length;
   const votesAgainst = statement.votes.filter((v) => v.value < 0).length;
   const totalVotes = votesFor + votesAgainst;
+  const wisdomOfCrowds = tallyVotes(statement.votes, () => 1);
+  const expertOpinion = tallyVotes(statement.votes, expertWeight);
   if (totalVotes > 0) {
-    const score = votesFor / totalVotes;
     const confidence = Math.min(1, totalVotes / 5); // more votes → more weight
     signals.push({
       kind: "votes",
-      score,
+      score: wisdomOfCrowds.score,
       weight: W.votes * confidence,
       note: `${votesFor} for / ${votesAgainst} against`,
     });
@@ -176,6 +224,8 @@ async function gather(
     grounded,
     votesFor,
     votesAgainst,
+    wisdomOfCrowds,
+    expertOpinion,
     citationSupport,
     citationRefute,
     supportingArguments: supportStrengths.length,
@@ -217,6 +267,8 @@ function emptyMetrics(): StatementMetrics {
     grounded: false,
     votesFor: 0,
     votesAgainst: 0,
+    wisdomOfCrowds: { score: NEUTRAL, forWeight: 0, againstWeight: 0, voters: 0 },
+    expertOpinion: { score: NEUTRAL, forWeight: 0, againstWeight: 0, voters: 0 },
     citationSupport: 0,
     citationRefute: 0,
     supportingArguments: 0,

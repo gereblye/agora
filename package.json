@@ -12,7 +12,16 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma db push --force-reset && prisma db seed",
     "db:studio": "prisma studio",
-    "test:logic": "tsx src/lib/logic/reverse.test.ts"
+    "test:logic": "tsx src/lib/logic/reverse.test.ts",
+    "test:predicates": "tsx src/lib/logic/predicates.test.ts",
+    "test:notation": "tsx src/lib/logic/notation.test.ts",
+    "test:argument": "tsx src/lib/logic/argument.test.ts",
+    "test:montague": "tsx src/lib/logic/montague.test.ts",
+    "test:parsers": "tsx src/lib/argumentParsers.test.ts",
+    "test:metrics": "tsx src/lib/metrics.test.ts",
+    "rl:reward": "tsx rl/reward_server/server.ts",
+    "rl:reward:smoke": "tsx rl/reward_server/smoke.ts",
+    "rl:export": "tsx rl/export_dataset.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

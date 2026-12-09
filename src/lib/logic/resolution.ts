@@ -10,7 +10,10 @@
 // countermodel — an assignment satisfying the premises but not the conclusion.
 //
 // Mini-syntax: atoms are identifiers; operators ~ (not) & (and) | (or)
-// -> (implies) <-> (iff); parentheses group. Example: "rain -> wet".
+// -> (implies) <-> (iff); parentheses group. Example: "rain -> wet". The glyph
+// forms ¬ ∧ ∨ → ↔ are accepted too (folded to this ASCII form by notation.ts).
+
+import { normalizeNotation } from "./notation";
 
 // ---------- AST ----------
 type Formula =
@@ -27,7 +30,7 @@ class Parser {
   private toks: string[];
   constructor(src: string) {
     this.toks =
-      src.match(/->|<->|[&|~()]|[A-Za-z_][A-Za-z0-9_]*/g)?.map((t) => t) ?? [];
+      normalizeNotation(src).match(/->|<->|[&|~()]|[A-Za-z_][A-Za-z0-9_]*/g)?.map((t) => t) ?? [];
   }
   private peek() {
     return this.toks[this.i];

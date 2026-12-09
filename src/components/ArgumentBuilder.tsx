@@ -6,12 +6,15 @@ import { Pill } from "@/components/ui";
 import {
   recommendStatements,
   recommendPremises,
+  recommendPredicates,
   suggestFormalization,
   type StatementSuggestion,
   type RecommendationSet,
+  type PredicateSet,
 } from "@/lib/recommend";
 import { DUPLICATE_STRONG } from "@/lib/similarity";
 import { PremiseSuggestions, type FilledPremise } from "@/components/PremiseSuggestions";
+import { PredicateSuggestions } from "@/components/PredicateSuggestions";
 
 type Field = {
   key: string;
@@ -56,6 +59,14 @@ export function ArgumentBuilder({
   const [recSets, setRecSets] = useState<RecommendationSet[]>([]);
   const [recLoading, setRecLoading] = useState(false);
 
+  // Predicate-set recommender: SmolLM2 (or an offline heuristic) proposes a
+  // logical vocabulary from the conclusion's plain English, which the author
+  // clicks into the formalization field. Fetched only while the formula editor
+  // is open — that's the only place to insert into.
+  const formalizationRef = useRef<HTMLInputElement>(null);
+  const [predSet, setPredSet] = useState<PredicateSet | null>(null);
+  const [predLoading, setPredLoading] = useState(false);
+
   // NL→formula authoring aid: fills the formalization field from the conclusion's
   // plain-English text (Claude, or an offline heuristic), for the author to edit.
   const [suggesting, setSuggesting] = useState(false);
@@ -74,7 +85,9 @@ export function ArgumentBuilder({
         setSuggestNote(
           s.source === "llm"
             ? "Suggested by Claude — review and edit before it drives the proof."
-            : "Suggested from sentence patterns — review and edit."
+            : s.source === "montague"
+              ? "Parsed compositionally (Montague-style) — review and edit."
+              : "Suggested from sentence patterns — review and edit."
         );
       } else {
         setShowFormalize(true);
@@ -112,6 +125,57 @@ export function ArgumentBuilder({
     };
   }, [conclusionFormalization, conclusion.text]);
 
+  // Debounced fetch of the recommended predicate set from the conclusion's text,
+  // while the formula editor is open (there's nowhere to insert into otherwise).
+  const editorOpen = showFormalize || conclusionFormalization.length > 0;
+  useEffect(() => {
+    const text = conclusion.text.trim();
+    if (!editorOpen || text.length < 3) {
+      setPredSet(null);
+      return;
+    }
+    const controller = new AbortController();
+    setPredLoading(true);
+    const t = setTimeout(async () => {
+      try {
+        const set = await recommendPredicates(text, { signal: controller.signal });
+        setPredSet(set);
+      } catch {
+        /* aborted or failed — leave prior suggestions */
+      } finally {
+        setPredLoading(false);
+      }
+    }, 400);
+    return () => {
+      controller.abort();
+      clearTimeout(t);
+    };
+  }, [conclusion.text, editorOpen]);
+
+  // Splice a clicked predicate/constant snippet into the formalization field at
+  // the caret (appending if the field isn't focused), padding so symbols don't
+  // run together, and keeping the caret just after what was inserted.
+  const insertIntoFormalization = (snippet: string) => {
+    const el = formalizationRef.current;
+    setSuggestNote(null);
+    setConclusionFormalization((prev) => {
+      const start = el?.selectionStart ?? prev.length;
+      const end = el?.selectionEnd ?? prev.length;
+      const before = prev.slice(0, start);
+      const after = prev.slice(end);
+      const lead = before && !/\s$/.test(before) ? " " : "";
+      const trail = after && !/^\s/.test(after) ? " " : "";
+      const caret = (before + lead + snippet).length;
+      if (el) {
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(caret, caret);
+        });
+      }
+      return `${before}${lead}${snippet}${trail}${after}`;
+    });
+  };
+
   const hasConclusion = conclusion.text.trim().length > 0;
   const filledPremises = premises.filter((p) => p.text.trim().length > 0);
   const canSubmit = hasConclusion && filledPremises.length > 0;
@@ -137,7 +201,9 @@ export function ArgumentBuilder({
   return (
     <form action={createArgument} className="space-y-6">
       <section>
-        <label className="mb-1 block text-sm font-medium">Conclusion</label>
+        <div className="mb-1">
+          <label className="block text-sm font-medium">Conclusion</label>
+        </div>
         <FieldEditor
           field={conclusion}
           onChange={setConclusion}
@@ -165,15 +231,21 @@ export function ArgumentBuilder({
               </button>
             </div>
             <input
+              ref={formalizationRef}
               value={conclusionFormalization}
               onChange={(e) => {
                 setConclusionFormalization(e.target.value);
                 setSuggestNote(null);
               }}
-              placeholder="e.g. Mortal(socrates)   or   rain -> wet"
+              placeholder="e.g. all x (Man(x) -> Mortal(x))   or   ∀x (Man(x) → Mortal(x))"
               className="w-full rounded-md border border-line px-3 py-2 font-mono text-sm"
             />
             {suggestNote && <p className="mt-1 text-xs text-muted">{suggestNote}</p>}
+            <PredicateSuggestions
+              set={predSet}
+              loading={predLoading}
+              onInsert={insertIntoFormalization}
+            />
           </div>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-3">

@@ -38,6 +38,46 @@ export function Meter({ label, value }: { label: string; value: number }) {
   );
 }
 
+// A labeled share-in-favor bar (0 = all against, 1 = all in favor), colored
+// red→amber→green like the credence bar. Used to show the two vote readings.
+export function ScoreBar({
+  label,
+  value,
+  sampleNote,
+  badge,
+  muted = false,
+}: {
+  label: string;
+  value: number;
+  sampleNote?: string;
+  badge?: string;
+  muted?: boolean;
+}) {
+  const hue = Math.round(value * 130); // 0=red, 130=green
+  return (
+    <div className={muted ? "opacity-70" : ""}>
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="flex items-center gap-1.5 font-medium">
+          {label}
+          {badge && (
+            <span className="rounded-full bg-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+              {badge}
+            </span>
+          )}
+        </span>
+        <span className="tabular-nums font-medium text-ink">{pct(value)}</span>
+      </div>
+      <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-line">
+        <div
+          className="h-full rounded-full transition-all"
+          style={{ width: pct(value), background: `hsl(${hue} 55% 42%)` }}
+        />
+      </div>
+      {sampleNote && <div className="mt-1 text-[11px] leading-snug text-muted">{sampleNote}</div>}
+    </div>
+  );
+}
+
 export function Pill({
   children,
   tone = "neutral",
