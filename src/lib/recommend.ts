@@ -14,8 +14,22 @@ export type StatementSuggestion = {
   topics: string[];
 };
 
-import type { RecommendationSet } from "./logic/reverseResolution";
-export type { RecommendationSet };
+import type { RecommendationSet, MissingPremiseResult } from "./logic/reverseResolution";
+import type { ProofNode } from "./logic/formula";
+export type { RecommendationSet, MissingPremiseResult };
+
+// What the builder's suggestion panel renders. Mirrors MissingPremiseResult but
+// is always shaped with a `sets` array (empty when there's nothing to list), so
+// the panel can read one field regardless of status:
+//   - "incomplete" → `sets` are completions (or blank-slate suggestions)
+//   - "valid"      → the premises already entail the conclusion; `proofNodes`
+//                    previews the proof and `sets` is empty
+//   - "empty"/"unparseable" → nothing to show
+export type PremiseAdvice = {
+  status: MissingPremiseResult["status"];
+  sets: RecommendationSet[];
+  proofNodes?: ProofNode[];
+};
 
 import type { FormalizationSuggestion } from "./logic/formalize";
 export type { FormalizationSuggestion };
@@ -51,28 +65,43 @@ export async function recommendStatements(
   return (data.results ?? []) as StatementSuggestion[];
 }
 
-// Reverse-resolution premise recommender: given a conclusion's formalization
-// (and optional natural-language text), returns verified premise sets that
-// deductively entail it. Like recommendStatements, the UI goes through this
-// seam rather than hitting the route directly — the engine stays server-side
-// (src/app/api/arguments/premises). Returns [] for an empty/unparseable formula.
+// Premise recommender for the argument builder. Given the conclusion's
+// formalization (and optional natural-language text), returns verified premise
+// sets that deductively entail it.
+//
+// When `premises` (the formalizations the author has already written) are passed,
+// it switches to abductive gap-filling: the result's `status` says whether the
+// argument is already valid, and when it isn't, `sets` are the *missing* clauses
+// that would complete the proof. With no premises it behaves as the blank-slate
+// recommender. Like recommendStatements, the UI goes through this seam rather
+// than hitting the route directly — the proving stays server-side
+// (src/app/api/arguments/premises). An empty/unparseable formula yields an empty
+// advice object.
 export async function recommendPremises(
   formula: string,
   text?: string,
-  opts: { signal?: AbortSignal } = {}
-): Promise<RecommendationSet[]> {
+  opts: { signal?: AbortSignal; premises?: string[] } = {}
+): Promise<PremiseAdvice> {
   const f = formula.trim();
-  if (!f) return [];
+  if (!f) return { status: "empty", sets: [] };
 
   const params = new URLSearchParams({ formula: f });
   if (text?.trim()) params.set("text", text.trim());
+  for (const p of opts.premises ?? []) {
+    const t = p.trim();
+    if (t) params.append("premise", t);
+  }
 
   const res = await fetch(`/api/arguments/premises?${params.toString()}`, {
     signal: opts.signal,
   });
-  if (!res.ok) return [];
+  if (!res.ok) return { status: "empty", sets: [] };
   const data = await res.json();
-  return (data.sets ?? []) as RecommendationSet[];
+  return {
+    status: (data.status ?? "incomplete") as MissingPremiseResult["status"],
+    sets: (data.sets ?? []) as RecommendationSet[],
+    proofNodes: data.proofNodes as ProofNode[] | undefined,
+  };
 }
 
 // Natural-language → candidate formula authoring aid (docs/PLAN.md §9). Posts the

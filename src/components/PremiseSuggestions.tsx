@@ -6,6 +6,7 @@ import { ResolutionDiagram } from "@/components/ResolutionDiagram";
 import {
   recommendStatements,
   type RecommendationSet,
+  type PremiseAdvice,
   type StatementSuggestion,
 } from "@/lib/recommend";
 import type { Hole } from "@/lib/logic/reverseResolution";
@@ -14,43 +15,106 @@ import type { Hole } from "@/lib/logic/reverseResolution";
 // placeholders left unless the author chose to leave them.
 export type FilledPremise = { text: string; formalization: string; linkedId: string | null };
 
-// The reverse-resolution premise recommender's panel. Given the conclusion's
-// formula, it lists verified premise sets that entail it. Each card can be
-// expanded to name its placeholder(s) once — the name flows into every premise's
-// text and formula at once — with reuse hints for existing statements and a
-// preview of the resolution proof the set unlocks.
+// How a chosen set enters the builder: a "fresh" standalone sub-argument
+// replaces the premise list; a gap-filling "completes" set is added to what's
+// already there.
+export type UseMode = "replace" | "append";
+
+// The premise recommender's panel. It has two faces, driven by `advice.status`:
+//
+//  - With no premises yet, it lists verified sets that entail the conclusion
+//    from scratch (the original behavior).
+//  - Once the author has formalized premises, it becomes a gap-filler: it either
+//    reports the argument already resolves, or lists the *missing* clauses that
+//    would close the proof — each card appends to the existing premises rather
+//    than replacing them.
+//
+// Each card can be expanded to name any placeholder(s) once (the name flows into
+// every premise's text and formula at once), with reuse hints for existing
+// statements and a preview of the resolution proof the completion unlocks.
 export function PremiseSuggestions({
-  sets,
+  advice,
   loading,
   formula,
+  hasPremises,
   onUse,
 }: {
-  sets: RecommendationSet[];
+  advice: PremiseAdvice;
   loading: boolean;
   formula: string;
-  onUse: (premises: FilledPremise[]) => void;
+  hasPremises: boolean;
+  onUse: (premises: FilledPremise[], mode: UseMode) => void;
 }) {
   if (!formula.trim()) return null;
+
+  const { status, sets } = advice;
+  const title = hasPremises ? "Complete your argument" : "Suggested premises";
 
   return (
     <div className="mt-3 rounded-lg border border-line bg-[var(--bg)] p-3">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm font-medium">Suggested premises</span>
+        <span className="text-sm font-medium">{title}</span>
         {loading && <span className="text-xs text-muted">Deriving…</span>}
       </div>
 
-      {!loading && sets.length === 0 ? (
+      {status === "valid" ? (
+        <ValidBanner proof={advice.proofNodes ?? []} />
+      ) : !loading && sets.length === 0 ? (
         <p className="text-xs text-muted">
-          No premise patterns matched. Check the conclusion parses as a formula
-          (operators <code className="font-mono">~ &amp; | -&gt; &lt;-&gt;</code>; predicates like{" "}
-          <code className="font-mono">Mortal(x)</code>).
+          {hasPremises ? (
+            <>
+              No missing-premise pattern matched. Your premises may need a clause the
+              recommender doesn’t synthesize yet — or check each one parses as a formula.
+            </>
+          ) : (
+            <>
+              No premise patterns matched. Check the conclusion parses as a formula
+              (operators <code className="font-mono">~ &amp; | -&gt; &lt;-&gt;</code>; predicates like{" "}
+              <code className="font-mono">Mortal(x)</code>).
+            </>
+          )}
         </p>
       ) : (
-        <ul className="space-y-2">
-          {sets.map((s, i) => (
-            <SuggestionCard key={`${s.schemeId}-${i}`} set={s} onUse={onUse} />
-          ))}
-        </ul>
+        <>
+          {hasPremises && sets.length > 0 && (
+            <p className="mb-2 text-xs text-muted">
+              Your premises don’t yet entail the conclusion. Add a missing clause to close the proof:
+            </p>
+          )}
+          <ul className="space-y-2">
+            {sets.map((s, i) => (
+              <SuggestionCard key={`${s.schemeId}-${i}`} set={s} onUse={onUse} />
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Shown when the author's premises already entail the conclusion — nothing is
+// missing, and the proof is one click away.
+function ValidBanner({ proof }: { proof: RecommendationSet["proofNodes"] }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="rounded-md border border-[var(--for)] bg-[var(--for-soft,transparent)] p-3">
+      <div className="flex items-center gap-2">
+        <Pill tone="for">resolves ✓</Pill>
+        <span className="text-sm">Your premises already entail the conclusion.</span>
+        {proof.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            className="ml-auto text-xs text-accent hover:underline"
+          >
+            {show ? "hide proof" : "preview proof"}
+          </button>
+        )}
+      </div>
+      {show && proof.length > 0 && (
+        <div className="mt-3">
+          <ResolutionDiagram proof={proof} />
+        </div>
       )}
     </div>
   );
@@ -77,8 +141,10 @@ function SuggestionCard({
   onUse,
 }: {
   set: RecommendationSet;
-  onUse: (premises: FilledPremise[]) => void;
+  onUse: (premises: FilledPremise[], mode: UseMode) => void;
 }) {
+  // A gap-filler adds to the existing premises; a fresh set replaces them.
+  const mode: UseMode = set.origin === "fresh" ? "replace" : "append";
   const holes = useMemo(() => setHoles(set), [set]);
   const [filling, setFilling] = useState(false);
   const [showProof, setShowProof] = useState(false);
@@ -137,12 +203,17 @@ function SuggestionCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filling, allNamed, previewKey]);
 
-  const commit = () => onUse(preview);
+  const commit = () => onUse(preview, mode);
 
   return (
     <li className="rounded-md border border-line bg-surface p-3">
       <div className="mb-2 flex items-center gap-2">
         <span className="text-sm font-medium">{set.label}</span>
+        {set.origin === "fresh" ? (
+          <Pill tone="neutral">fresh start</Pill>
+        ) : set.origin === "completes" ? (
+          <Pill tone="accent">fills the gap</Pill>
+        ) : null}
         <Pill tone="for">valid ✓</Pill>
         <button
           type="button"
