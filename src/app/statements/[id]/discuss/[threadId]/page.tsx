@@ -19,8 +19,10 @@ export default async function ThreadPage({
     where: { id: threadId },
     include: {
       statement: { select: { id: true, canonicalText: true } },
+      // Tie-break on id so the opening post (posts[0]) is deterministic even when
+      // posts share a createdAt timestamp (e.g. seeded in one batch).
       posts: {
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         include: { author: { select: { handle: true } } },
       },
     },

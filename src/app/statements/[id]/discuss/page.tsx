@@ -38,30 +38,53 @@ export default async function DiscussBoardPage({
     where: { statementId: id, ...(category ? { category } : {}) },
     include: {
       createdBy: { select: { handle: true } },
-      posts: { orderBy: { createdAt: "asc" }, include: { author: { select: { handle: true } } } },
+      // Stable order: createdAt can tie for posts written in one batch (e.g. the
+      // seed), so break ties by id to keep posts[0] a deterministic opening post.
+      posts: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        include: { author: { select: { handle: true } } },
+      },
     },
-    orderBy: { createdAt: "desc" },
   });
 
-  const enriched = threads.map((t) => {
-    const opening = t.posts[0];
-    const last = t.posts[t.posts.length - 1];
-    return {
-      id: t.id,
-      title: t.title,
-      category: t.category,
-      author: t.createdBy?.handle ?? "anon",
-      openingBody: opening?.body ?? "",
-      replyCount: Math.max(0, t.posts.length - 1),
-      lastActivity: last?.createdAt ?? t.createdAt,
-      lastHandle: last?.author?.handle ?? t.createdBy?.handle ?? "anon",
-      // Field the similarity ranker keys off.
-      canonicalText: `${t.title} ${opening?.body ?? ""}`,
-    };
-  });
+  const enriched = threads
+    .map((t) => {
+      const opening = t.posts[0];
+      const last = t.posts[t.posts.length - 1];
+      return {
+        id: t.id,
+        title: t.title,
+        category: t.category,
+        author: t.createdBy?.handle ?? "anon",
+        openingBody: opening?.body ?? "",
+        replyCount: Math.max(0, t.posts.length - 1),
+        lastActivity: last?.createdAt ?? t.createdAt,
+        lastHandle: last?.author?.handle ?? t.createdBy?.handle ?? "anon",
+        // Field the similarity ranker keys off: title plus the full thread text
+        // (every post), so a search also finds discussion that lives in replies.
+        canonicalText: `${t.title} ${t.posts.map((p) => p.body).join(" ")}`,
+      };
+    })
+    // Most-recently-active first, matching the "active …ago" label on each card
+    // and the preview on the statement page.
+    .sort((a, b) => b.lastActivity.getTime() - a.lastActivity.getTime());
 
+  // Fuzzy ranking catches morphological variants; a literal substring match is
+  // OR-ed in so an exact keyword search always surfaces its threads even when the
+  // similarity score falls below the threshold.
   const visible = query
-    ? rankBySimilarity(query, enriched, { limit: enriched.length, threshold: 0.08 })
+    ? (() => {
+        const ranked = rankBySimilarity(query, enriched, {
+          limit: enriched.length,
+          threshold: 0.08,
+        });
+        const hit = new Set(ranked.map((r) => r.id));
+        const needle = query.toLowerCase();
+        const substrings = enriched.filter(
+          (t) => !hit.has(t.id) && t.canonicalText.toLowerCase().includes(needle)
+        );
+        return [...ranked, ...substrings];
+      })()
     : enriched;
 
   const filterHref = (nextCat: string) => {
