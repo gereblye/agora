@@ -211,7 +211,11 @@ export async function addPost(formData: FormData) {
   if (!thread) throw new Error("Thread not found");
 
   await prisma.post.create({ data: { threadId, body, authorId: user.id } });
+  // The reply changes the board's counts/ordering and the statement page's
+  // discussion preview too, so revalidate all three, as createThread does.
   revalidatePath(`/statements/${thread.statementId}/discuss/${threadId}`);
+  revalidatePath(`/statements/${thread.statementId}/discuss`);
+  revalidatePath(`/statements/${thread.statementId}`);
 }
 
 export async function mergeStatementAction(formData: FormData) {

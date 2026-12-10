@@ -83,22 +83,27 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
 
   // Discussion board preview: thread count + the three most recently active.
   const threadCount = await prisma.thread.count({ where: { statementId: id } });
+  // "Most recently active" must rank by last post across all threads, not just
+  // the newest-created ones — so pull every thread with its latest post and its
+  // post count, then sort by activity and take three.
   const recentThreads = await prisma.thread.findMany({
     where: { statementId: id },
-    include: { posts: { select: { createdAt: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 10,
+    select: {
+      id: true,
+      title: true,
+      category: true,
+      createdAt: true,
+      _count: { select: { posts: true } },
+      posts: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
+    },
   });
   const threadPreview = recentThreads
     .map((t) => ({
       id: t.id,
       title: t.title,
       category: t.category,
-      replyCount: Math.max(0, t.posts.length - 1),
-      lastActivity: t.posts.reduce<Date>(
-        (max, p) => (p.createdAt > max ? p.createdAt : max),
-        t.createdAt
-      ),
+      replyCount: Math.max(0, t._count.posts - 1),
+      lastActivity: t.posts[0]?.createdAt ?? t.createdAt,
     }))
     .sort((a, b) => b.lastActivity.getTime() - a.lastActivity.getTime())
     .slice(0, 3);

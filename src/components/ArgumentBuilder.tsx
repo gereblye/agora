@@ -132,6 +132,7 @@ export function ArgumentBuilder({
     const text = conclusion.text.trim();
     if (!editorOpen || text.length < 3) {
       setPredSet(null);
+      setPredLoading(false); // a cleared debounce must not leave the spinner on
       return;
     }
     const controller = new AbortController();
