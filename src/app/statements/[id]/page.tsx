@@ -2,8 +2,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { computeMetrics } from "@/lib/metrics";
-import { schemeLabel, STATEMENT_LEVELS } from "@/lib/constants";
+import { schemeLabel, STATEMENT_LEVELS, threadCategoryLabel } from "@/lib/constants";
 import { addCitation } from "@/lib/actions";
+import { timeAgo } from "@/lib/time";
 import { CredenceBar, Meter, Pill, Card, SectionTitle, ScoreBar } from "@/components/ui";
 import { VoteButtons } from "@/components/VoteButtons";
 
@@ -79,6 +80,29 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   }
 
   const metrics = await computeMetrics(id);
+
+  // Discussion board preview: thread count + the three most recently active.
+  const threadCount = await prisma.thread.count({ where: { statementId: id } });
+  const recentThreads = await prisma.thread.findMany({
+    where: { statementId: id },
+    include: { posts: { select: { createdAt: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+  });
+  const threadPreview = recentThreads
+    .map((t) => ({
+      id: t.id,
+      title: t.title,
+      category: t.category,
+      replyCount: Math.max(0, t.posts.length - 1),
+      lastActivity: t.posts.reduce<Date>(
+        (max, p) => (p.createdAt > max ? p.createdAt : max),
+        t.createdAt
+      ),
+    }))
+    .sort((a, b) => b.lastActivity.getTime() - a.lastActivity.getTime())
+    .slice(0, 3);
+
   const negationPartner = statement.negationOf ?? statement.negatedBy ?? null;
   const opposing = negationPartner
     ? await prisma.argument.findMany({
@@ -159,6 +183,45 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
             ))}
             {statement.premiseIn.length === 0 && (
               <p className="text-sm text-muted">Not yet used as a premise in any argument.</p>
+            )}
+          </div>
+        </section>
+
+        {/* Discussion board */}
+        <section>
+          <div className="mb-3 flex items-baseline justify-between">
+            <SectionTitle>Discussion ({threadCount})</SectionTitle>
+            <Link
+              href={`/statements/${statement.id}/discuss`}
+              className="text-sm text-accent hover:underline"
+            >
+              Open discussion board →
+            </Link>
+          </div>
+          <p className="mb-3 text-sm text-muted">
+            Classical debate, semantics, and free-flowing thoughts about this claim.
+          </p>
+          <div className="space-y-2">
+            {threadPreview.map((t) => (
+              <Link
+                key={t.id}
+                href={`/statements/${statement.id}/discuss/${t.id}`}
+                className="flex items-center gap-2 rounded-lg border border-line bg-surface p-3 text-sm transition-colors hover:border-accent"
+              >
+                <Pill tone="accent">{threadCategoryLabel(t.category)}</Pill>
+                <span className="flex-1 font-medium">{t.title}</span>
+                <span className="whitespace-nowrap text-xs text-muted">
+                  {t.replyCount} {t.replyCount === 1 ? "reply" : "replies"} · {timeAgo(t.lastActivity)}
+                </span>
+              </Link>
+            ))}
+            {threadCount === 0 && (
+              <Link
+                href={`/statements/${statement.id}/discuss`}
+                className="block rounded-lg border border-dashed border-line bg-surface p-3 text-center text-sm text-muted hover:border-accent hover:text-ink"
+              >
+                No threads yet — start the discussion
+              </Link>
             )}
           </div>
         </section>

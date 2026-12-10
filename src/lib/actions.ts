@@ -6,6 +6,7 @@ import { prisma } from "./db";
 import { getCurrentUser } from "./currentUser";
 import { mergeStatements } from "./merge";
 import { detectLevel } from "./logic/formula";
+import { THREAD_CATEGORIES, DEFAULT_THREAD_CATEGORY } from "./constants";
 
 export async function castVote(statementId: string, value: number) {
   const user = await getCurrentUser();
@@ -158,6 +159,59 @@ export async function addCitation(formData: FormData) {
     data: { statementId, title, url, doi, stance, strength, addedById: user.id },
   });
   revalidatePath(`/statements/${statementId}`);
+}
+
+// Allowed category ids, derived from the single source of truth in constants so
+// adding a category there is automatically accepted here.
+const THREAD_CATEGORY_IDS = new Set<string>(THREAD_CATEGORIES.map((c) => c.id));
+
+// Length caps so a bypassed client limit can't store unbounded text.
+const MAX_TITLE = 200;
+const MAX_BODY = 10_000;
+
+// Start a new discussion thread on a statement's board. The opening message is
+// stored as the thread's first Post, so a thread is never empty.
+export async function createThread(formData: FormData) {
+  const user = await getCurrentUser();
+  const statementId = String(formData.get("statementId") ?? "");
+  const title = String(formData.get("title") ?? "").trim().slice(0, MAX_TITLE);
+  const body = String(formData.get("body") ?? "").trim().slice(0, MAX_BODY);
+  const rawCategory = String(formData.get("category") ?? DEFAULT_THREAD_CATEGORY);
+  const category = THREAD_CATEGORY_IDS.has(rawCategory) ? rawCategory : DEFAULT_THREAD_CATEGORY;
+  if (!statementId) throw new Error("A statement is required");
+  if (!title) throw new Error("A thread title is required");
+  if (!body) throw new Error("An opening message is required");
+
+  const statement = await prisma.statement.findUnique({ where: { id: statementId } });
+  if (!statement) throw new Error("Statement not found");
+
+  const thread = await prisma.thread.create({
+    data: {
+      statementId,
+      title,
+      category,
+      createdById: user.id,
+      posts: { create: { body, authorId: user.id } },
+    },
+  });
+  revalidatePath(`/statements/${statementId}/discuss`);
+  revalidatePath(`/statements/${statementId}`);
+  redirect(`/statements/${statementId}/discuss/${thread.id}`);
+}
+
+// Reply to an existing thread.
+export async function addPost(formData: FormData) {
+  const user = await getCurrentUser();
+  const threadId = String(formData.get("threadId") ?? "");
+  const body = String(formData.get("body") ?? "").trim().slice(0, MAX_BODY);
+  if (!threadId) throw new Error("A thread is required");
+  if (!body) throw new Error("A message is required");
+
+  const thread = await prisma.thread.findUnique({ where: { id: threadId } });
+  if (!thread) throw new Error("Thread not found");
+
+  await prisma.post.create({ data: { threadId, body, authorId: user.id } });
+  revalidatePath(`/statements/${thread.statementId}/discuss/${threadId}`);
 }
 
 export async function mergeStatementAction(formData: FormData) {
